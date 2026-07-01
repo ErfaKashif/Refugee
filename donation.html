@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Donations – MyApp</title>
+  <link rel="stylesheet" href="login.css">
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" rel="stylesheet">
+</head>
+<body class="login-page">
+
+<main class="login-card">
+
+  <div class="brand login-brand-icon"><i class="fa-solid fa-donate"></i></div>
+  <p class="subtitle">Add a Monetary Donation</p>
+
+  <form id="donationForm" class="form-grid">
+
+    <!-- Donor Name -->
+    <div class="input-group">
+      <label for="donorName">Donor Name *</label>
+      <input type="text" id="donorName" name="donor_name"
+             placeholder="Full name of donor" required
+             minlength="2" maxlength="100">
+    </div>
+
+    <!-- Amount -->
+    <div class="input-group">
+      <label for="amount">Donation Amount (PKR) *</label>
+      <input type="number" id="amount" name="amount"
+             min="100" max="100000000"
+             step="1"
+             placeholder="e.g. 5000" required
+             onkeydown="if(event.key==='-'||event.key==='e'||event.key==='.') event.preventDefault();">
+      <small>Minimum: PKR 100 &nbsp;|&nbsp; Whole amounts only (no decimals)</small>
+    </div>
+
+    <!-- Purpose -->
+    <div class="input-group">
+      <label for="purpose">Purpose</label>
+      <select id="purpose" name="purpose">
+        <option value="GENERAL" selected>General</option>
+        <option value="FOOD">Food</option>
+        <option value="MEDICINE">Medicine</option>
+        <option value="SHELTER">Shelter</option>
+      </select>
+    </div>
+
+    <!-- Organization -->
+    <div class="input-group">
+      <label for="organization_id">Donate to Organization *</label>
+      <select id="organization_id" name="organization_id" required>
+        <option value="" disabled selected>Loading organizations...</option>
+      </select>
+    </div>
+
+    <button type="submit" class="btn btn-primary">Save Donation</button>
+
+    <div class="status-message" id="formMsg"></div>
+  </form>
+
+</main>
+
+<script>
+  const API = "http://localhost:3000";
+  const fmt = n => `PKR ${Number(n).toLocaleString('en-PK')}`;
+
+  // ── Validation rules ───────────────────────────────────────
+  const MIN_AMOUNT = 100;
+  const MAX_AMOUNT = 100000000; // 10 crore
+
+  function validateForm(payload) {
+    if (!payload.donor_name || payload.donor_name.length < 2) {
+      return 'Donor name must be at least 2 characters';
+    }
+    if (!/^[a-zA-Z\s\.\-]+$/.test(payload.donor_name)) {
+      return 'Donor name can only contain letters, spaces, dots, and hyphens';
+    }
+    if (!payload.amount || isNaN(payload.amount)) {
+      return 'Please enter a valid amount';
+    }
+    if (!Number.isInteger(payload.amount)) {
+      return 'Amount must be a whole number — no decimals allowed';
+    }
+    if (payload.amount < MIN_AMOUNT) {
+      return `Minimum donation amount is ${fmt(MIN_AMOUNT)}`;
+    }
+    if (payload.amount > MAX_AMOUNT) {
+      return `Maximum donation amount is ${fmt(MAX_AMOUNT)}`;
+    }
+    if (!payload.org_id) {
+      return 'Please select an organization';
+    }
+    return null; // no error
+  }
+
+  // ── Load organizations ─────────────────────────────────────
+  async function loadOrganizations() {
+    const select = document.getElementById('organization_id');
+    try {
+      const res  = await fetch(`${API}/api/orgs`);
+      const data = await res.json();
+
+      if (!Array.isArray(data) || !data.length) {
+        select.innerHTML = `<option value="" disabled selected>No organizations found</option>`;
+        return;
+      }
+
+      select.innerHTML = `<option value="" disabled selected>Select an organization...</option>` +
+        data.map(o => `<option value="${o.ORG_ID}">${o.NAME}</option>`).join('');
+
+    } catch (err) {
+      console.error('Failed to load organizations:', err);
+      select.innerHTML = `<option value="" disabled selected>Failed to load — please refresh</option>`;
+    }
+  }
+
+  // ── Submit handler ─────────────────────────────────────────
+  const form = document.getElementById('donationForm');
+  const msg  = document.getElementById('formMsg');
+
+  form.addEventListener('submit', async e => {
+    e.preventDefault();
+    msg.textContent = '';
+    msg.className = 'status-message';
+
+    const rawAmount = document.getElementById('amount').value;
+
+    const payload = {
+      donor_name: document.getElementById('donorName').value.trim(),
+      amount:     rawAmount === '' ? null : Math.floor(Number(rawAmount)), // force integer
+      purpose:    document.getElementById('purpose').value || 'GENERAL',
+      org_id:     Number(document.getElementById('organization_id').value) || null
+    };
+
+    // Run QA checks
+    const error = validateForm(payload);
+    if (error) {
+      msg.textContent = error;
+      msg.className = 'status-message error';
+      return;
+    }
+
+    // Disable button to prevent double submit
+    const btn = form.querySelector('button[type="submit"]');
+    btn.disabled = true;
+    btn.textContent = 'Saving...';
+
+    try {
+      const response = await fetch(`${API}/api/donations`, {
+        method:  'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body:    JSON.stringify(payload)
+      });
+
+      const data = await response.json();
+
+      if (response.ok) {
+        msg.textContent = `✅ Donation of ${fmt(payload.amount)} saved successfully!`;
+        msg.className   = 'status-message success';
+        form.reset();
+        loadOrganizations();
+      } else {
+        msg.textContent = data.error || 'Could not save donation. Please try again.';
+        msg.className   = 'status-message error';
+      }
+    } catch (err) {
+      console.error(err);
+      msg.textContent = 'Network error – please check your connection and try again';
+      msg.className   = 'status-message error';
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Save Donation';
+    }
+  });
+
+  // ── Init ───────────────────────────────────────────────────
+  loadOrganizations();
+</script>
+</body>
+</html>

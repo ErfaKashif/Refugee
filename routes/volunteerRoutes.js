@@ -1,0 +1,12 @@
+const oracledb = require('oracledb');
+const express = require('express');
+const router = express.Router();
+const controller = require('../controllers/volunteerController');
+const verifyToken = require('../middleware/authMiddleware.js');
+console.log('Volunteer router loaded');
+router.get('/', verifyToken, controller.getAllVolunteers);
+router.get('/:id', verifyToken, controller.getVolunteerById);
+router.post('/', verifyToken, controller.addVolunteer);
+router.put('/:id', verifyToken, controller.updateVolunteer);
+router.delete('/:id', verifyToken, controller.deleteVolunteer);
+module.exports = router;

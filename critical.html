@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Critical Patients</title>
+<link rel="stylesheet" href="donation.css">
+<link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" rel="stylesheet">
+</head>
+
+<body>
+<div class="app">
+
+<!-- SIDEBAR -->
+<aside class="sidebar">
+  <div class="brand">
+    <i class="fa-solid fa-shield-halved"></i>
+    <h1>Admin</h1>
+  </div>
+
+  <div class="menu">
+    <a href="adminView.html"><i class="fa fa-chart-line"></i> Dashboard</a>
+    <a href="refugees.html"><i class="fa fa-users"></i> Refugees</a>
+    <a href="doctor.html"><i class="fa fa-user-doctor"></i> Doctors</a>
+    <a href="volunteer.html"><i class="fa fa-hands-helping"></i> Volunteers</a>
+    <a href="coordinator.html"><i class="fa fa-user-tie"></i> Coordinators</a>
+    <a href="organization.html"><i class="fa fa-user-tie"></i> Organization</a>
+    <a href="shelter.html"><i class="fa fa-building"></i> Shelters</a>
+    <a href="camp.html"><i class="fa fa-campground"></i> Camps</a>
+    <a href="inventory.html"><i class="fa fa-warehouse"></i> Inventory</a>
+    <a href="aid.html"><i class="fa fa-box"></i> Aid Distribution</a>
+    <a href="donations-show.html"><i class="fa fa-hand-holding-dollar"></i> Donations</a>
+    <a href="medical.html"><i class="fa fa-file-medical"></i> Medical Records</a>
+    <a href="incidents.html"><i class="fa fa-exclamation-triangle"></i> Incidents</a>
+    <a href="critical.html" class="active"><i class="fa fa-heart-pulse"></i> Critical Patients</a>
+    <a onclick="logout()"><i class="fa fa-right-from-bracket"></i> Logout</a>
+  </div>
+</aside>
+<!-- MAIN -->
+<main class="content">
+
+  <div class="topbar">
+    <h3>Critical Patients</h3>
+    <div class="profile">
+      <div class="avatar">A</div>
+      <span id="info">Admin</span>
+    </div>
+  </div>
+
+  <!-- STATUS MESSAGE -->
+  <div id="statusMsg" style="padding:0.8rem;border-radius:8px;margin-bottom:1rem;display:none;font-size:0.9rem;">
+    <span id="statusText"></span>
+  </div>
+
+  <!-- TABLE -->
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Ref ID</th>
+          <th>Name</th>
+          <th>Nationality</th>
+          <th>Shelter ID</th>
+          <th>Condition</th>
+          <th>Treatment</th>
+          <th>Date</th>
+          <th>Doctor</th>
+          <th>Specialization</th>
+          <th>Location</th>
+        </tr>
+      </thead>
+
+      <tbody id="tableBody">
+        <tr><td colspan="10">Loading...</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+</main>
+</div>
+
+<script>
+const API = "http://localhost:3000";
+const token = localStorage.getItem("token");
+const role = localStorage.getItem("role");
+
+if (!token || role !== "admin") {
+  alert("Access denied.");
+  window.location.href = "login.html";
+}
+
+document.getElementById("info").innerText =
+  "Admin: " + (localStorage.getItem("username") || "");
+
+function showStatus(msg, type = "error") {
+  const statusMsg = document.getElementById("statusMsg");
+  const statusText = document.getElementById("statusText");
+  statusMsg.style.backgroundColor = type === "error" ? "#fee2e2" : "#dcfce7";
+  statusMsg.style.color = type === "error" ? "#991b1b" : "#166534";
+  statusText.textContent = msg;
+  statusMsg.style.display = "block";
+  console.log(`[${type.toUpperCase()}] ${msg}`);
+}
+
+async function apiFetch(url) {
+  try {
+    console.log("Fetching:", url);
+    const res = await fetch(url, {
+      headers: {
+        "Authorization": "Bearer " + token
+      }
+    });
+
+    console.log("Response status:", res.status);
+
+    if (!res.ok) {
+      const errorText = await res.text();
+      console.error("HTTP Error:", res.status, errorText);
+      throw new Error(`HTTP ${res.status}: ${errorText}`);
+    }
+
+    const data = await res.json();
+    console.log("Response data:", data);
+    return data;
+  } catch (err) {
+    console.error("Fetch error:", err);
+    throw err;
+  }
+}
+
+async function loadCriticalPatients() {
+  try {
+    const data = await apiFetch(`${API}/api/refugees/critical`);
+
+    console.log("Data received:", data);
+    console.log("Is array?", Array.isArray(data));
+    console.log("Length:", data?.length);
+
+    const body = document.getElementById("tableBody");
+
+    if (!Array.isArray(data) || data.length === 0) {
+      body.innerHTML = `<tr><td colspan="10" style="text-align:center;">No critical patients found</td></tr>`;
+      showStatus("No critical patients found", "info");
+      return;
+    }
+
+    console.log("Rendering", data.length, "records");
+
+    body.innerHTML = data.map((p, index) => {
+      console.log(`Row ${index}:`, p);
+      return `
+        <tr>
+          <td>${p.REFUGEE_ID || p.Refugee_id || '-'}</td>
+          <td>${p.NAME || p.name || '-'}</td>
+          <td>${p.NATIONALITY || p.Nationality || '-'}</td>
+          <td>${p.SHELTER_ID || p.Shelter_id || '-'}</td>
+          <td>${p.CONDITION || p.Diagnosis || '-'}</td>
+          <td>${p.TREATMENT || p.Treatment || '-'}</td>
+          <td>${p.DATE_RECORDED || p.Record_date || '-'}</td>
+          <td>${p.DOCTOR_NAME || p.name || '-'}</td>
+          <td>${p.SPECIALIZATION || p.Specialization || '-'}</td>
+          <td>${p.SHELTER_NAME || p.Shelter_name || '-'}</td>
+        </tr>
+      `;
+    }).join('');
+
+    showStatus(`Loaded ${data.length} critical patients`, "success");
+
+  } catch (err) {
+    console.error("Error loading critical patients:", err);
+    showStatus(`Error: ${err.message}`, "error");
+    const body = document.getElementById("tableBody");
+    body.innerHTML = `<tr><td colspan="10" style="text-align:center;color:red;">${err.message}</td></tr>`;
+  }
+}
+
+function logout() {
+  localStorage.clear();
+  window.location.href = "login.html";
+}
+
+loadCriticalPatients();
+</script>
+
+</body>
+</html>

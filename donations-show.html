@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Donations</title>
+<link rel="stylesheet" href="donation.css">
+<link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" rel="stylesheet">
+</head>
+
+<body>
+<div class="app">
+
+<!-- ================= SIDEBAR ================= -->
+<aside class="sidebar">
+  <div class="brand"><i class="fa-solid fa-shield-halved"></i><h1>Admin</h1></div>
+  <div class="menu">
+    <a href="adminView.html"><i class="fa fa-chart-line"></i> Dashboard</a>
+    <a href="refugees.html"><i class="fa fa-users"></i> Refugees</a>
+    <a href="doctor.html"><i class="fa fa-user-doctor"></i> Doctors</a>
+    <a href="volunteer.html"><i class="fa fa-hands-helping"></i> Volunteers</a>
+    <a href="coordinator.html"><i class="fa fa-user-tie"></i> Coordinators</a>
+    <a href="organizations.html"><i class="fa fa-sitemap"></i> Organizations</a>
+    <a href="shelter.html"><i class="fa fa-building"></i> Shelters</a>
+    <a href="camp.html"><i class="fa fa-campground"></i> Camps</a>
+    <a href="inventory.html"><i class="fa fa-warehouse"></i> Inventory</a>
+    <a href="aid.html"><i class="fa fa-box"></i> Aid Distribution</a>
+    <a href="donations-show.html" class="active"><i class="fa fa-hand-holding-dollar"></i> Donations</a>
+    <a href="medical.html"><i class="fa fa-file-medical"></i> Medical Records</a>
+    <a href="incidents.html"><i class="fa fa-exclamation-triangle"></i> Incidents</a>
+    <a href="critical.html"><i class="fa fa-heart-pulse"></i> Critical Patients</a>
+    <a onclick="logout()"><i class="fa fa-right-from-bracket"></i> Logout</a>
+  </div>
+</aside>
+
+<!-- ================= CONTENT ================= -->
+<main class="content">
+
+  <div class="topbar">
+    <div class="topbar-left">
+      <button class="icon-btn" id="toggleSidebar">☰</button>
+      <h3>Donations</h3>
+    </div>
+
+    <div class="profile">
+      <div class="avatar">A</div>
+      <span id="info">Admin</span>
+    </div>
+  </div>
+
+  <!-- PAGE HEADER -->
+  <div class="page-header">
+    <h2>All Monetary Donations</h2>
+    <a href="donation-add.html" class="btn btn-primary"><i class="fa fa-plus"></i> Add Donation</a>
+  </div>
+
+  <!-- STATUS MESSAGE -->
+  <div id="statusMsg" style="padding:0.8rem;border-radius:8px;margin-bottom:1rem;display:none;font-size:0.9rem;"></div>
+
+  <!-- TABLE WRAP (YOUR CSS COMPONENT) -->
+  <div class="table-wrap">
+
+    <table>
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>Donor</th>
+          <th>Amount (PKR)</th>
+          <th>Date</th>
+          <th>Purpose</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+
+      <tbody id="donationsBody">
+        <tr>
+          <td colspan="6" class="empty-row">Loading...</td>
+        </tr>
+      </tbody>
+
+    </table>
+
+  </div>
+
+</main>
+</div>
+
+<script>
+const API = "http://localhost:3000";
+const token = localStorage.getItem("token");
+const role = localStorage.getItem("role");
+
+if (!token || role !== "admin") {
+  alert("Access denied.");
+  window.location.href = "login.html";
+}
+
+document.getElementById("info").innerText = "Admin: " + (localStorage.getItem("username") || "");
+
+const fmt = n => `PKR ${Number(n).toLocaleString('en-PK')}`;
+
+function showStatus(msg, type = "info") {
+  const statusMsg = document.getElementById("statusMsg");
+  statusMsg.style.backgroundColor = type === "error" ? "#fee2e2" : type === "success" ? "#dcfce7" : "#dbeafe";
+  statusMsg.style.color = type === "error" ? "#991b1b" : type === "success" ? "#166534" : "#1e40af";
+  statusMsg.textContent = msg;
+  statusMsg.style.display = "block";
+  console.log(`[${type.toUpperCase()}] ${msg}`);
+}
+
+const loadDonations = async () => {
+  const tbody = document.getElementById("donationsBody");
+
+  try {
+    const res = await fetch(`${API}/api/donations`, {
+      headers: {
+        "Authorization": "Bearer " + token
+      }
+    });
+
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status}`);
+    }
+
+    const data = await res.json();
+
+    tbody.innerHTML = "";
+
+    if (!Array.isArray(data) || !data.length) {
+      tbody.innerHTML = `<tr><td colspan="6" class="empty-row">No donations found</td></tr>`;
+      return;
+    }
+
+    data.forEach(d => {
+      const row = document.createElement("tr");
+
+      row.innerHTML = `
+        <td>${d.DONATION_ID || d.donation_id || '-'}</td>
+        <td>${d.DONOR_NAME || d.donor_name || '-'}</td>
+        <td><strong>${fmt(d.AMOUNT || d.amount || 0)}</strong></td>
+        <td>${d.DONATED_DATE || d.donated_date ? new Date(d.DONATED_DATE || d.donated_date).toLocaleDateString('en-GB') : '-'}</td>
+        <td>${d.PURPOSE || d.purpose || '-'}</td>
+        <td>
+          <button class="btn btn-danger" onclick="deleteDonation(${d.DONATION_ID || d.donation_id})">
+            <i class="fa fa-trash"></i> Delete
+          </button>
+        </td>
+      `;
+
+      tbody.appendChild(row);
+    });
+
+  } catch (err) {
+    console.error(err);
+    tbody.innerHTML = `<tr><td colspan="6" class="empty-row" style="color:red;">${err.message}</td></tr>`;
+    showStatus(`Error loading donations: ${err.message}`, "error");
+  }
+};
+
+const deleteDonation = async (id) => {
+  if (!confirm(`Delete donation #${id}?`)) return;
+
+  try {
+    const res = await fetch(`${API}/api/donations/${id}`, {
+      method: "DELETE",
+      headers: {
+        "Authorization": "Bearer " + token
+      }
+    });
+
+    const data = await res.json();
+
+    if (!res.ok) {
+      throw new Error(data.error || "Delete failed");
+    }
+
+    showStatus("Donation deleted successfully", "success");
+    loadDonations();
+
+  } catch (err) {
+    console.error(err);
+    showStatus(`Error: ${err.message}`, "error");
+  }
+};
+
+/* sidebar toggle */
+document.getElementById("toggleSidebar").addEventListener("click", () => {
+  document.body.classList.toggle("hide-sidebar");
+});
+
+function logout() {
+  localStorage.clear();
+  window.location.href = "login.html";
+}
+
+loadDonations();
+</script>
+
+</body>
+</html>

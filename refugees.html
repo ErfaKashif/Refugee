@@ -1,0 +1,492 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Refugees – Admin</title>
+<link rel="stylesheet" href="donation.css">
+<link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" rel="stylesheet">
+<style>
+  .crud-section { display:none; background:#fff; border:1px solid #dbe3ef; border-radius:14px; padding:1.2rem; margin-bottom:1rem; }
+  .crud-section.show { display:block; }
+  .crud-section h3 { margin:0 0 0.8rem; color:#1e3a8a; border-bottom:2px solid #60a5fa; padding-bottom:0.4rem; }
+  .crud-form { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:0.6rem; }
+  .action-bar { display:flex; gap:0.5rem; flex-wrap:wrap; margin-bottom:1rem; padding:0.8rem; background:#fff; border:1px solid #dbe3ef; border-radius:14px; }
+  .field-hint { font-size:0.75rem; color:#64748b; margin-top:2px; }
+  .field-error { font-size:0.75rem; color:#dc2626; margin-top:2px; display:none; }
+  .input-invalid { border:1px solid #dc2626 !important; }
+  .age-display { font-size:0.8rem; color:#1e3a8a; font-weight:600; margin-top:3px; }
+</style>
+</head>
+<body>
+<div class="app">
+
+<aside class="sidebar">
+  <div class="brand"><i class="fa-solid fa-shield-halved"></i><h1>Admin</h1></div>
+  <div class="menu">
+    <a href="adminView.html"><i class="fa fa-chart-line"></i> Dashboard</a>
+    <a class="active"><i class="fa fa-users"></i> Refugees</a>
+    <a href="doctor.html"><i class="fa fa-user-doctor"></i> Doctors</a>
+    <a href="volunteer.html"><i class="fa fa-hands-helping"></i> Volunteers</a>
+    <a href="coordinator.html"><i class="fa fa-user-tie"></i> Coordinators</a>
+    <a href="organization.html"><i class="fa fa-user-tie"></i> Organization</a>
+    <a href="shelter.html"><i class="fa fa-building"></i> Shelters</a>
+    <a href="camp.html"><i class="fa fa-campground"></i> Camps</a>
+    <a href="inventory.html"><i class="fa fa-warehouse"></i> Inventory</a>
+    <a href="aid.html"><i class="fa fa-box"></i> Aid Distribution</a>
+    <a href="donations-show.html"><i class="fa fa-hand-holding-dollar"></i> Donations</a>
+    <a href="medical.html"><i class="fa fa-file-medical"></i> Medical Records</a>
+    <a href="incidents.html"><i class="fa fa-exclamation-triangle"></i> Incidents</a>
+    <a href="critical.html"><i class="fa fa-heart-pulse"></i> Critical Patients</a>
+    <a onclick="logout()"><i class="fa fa-right-from-bracket"></i> Logout</a>
+  </div>
+</aside>
+
+<main class="content">
+  <div class="topbar">
+    <h3 id="pageTitle">Refugees</h3>
+    <div class="profile"><div class="avatar">A</div><span id="info">Admin</span></div>
+  </div>
+
+  <div class="action-bar">
+    <button class="btn btn-primary" onclick="showAddRefugee()"><i class="fa fa-plus"></i> Add Refugee</button>
+    <button class="btn btn-soft" onclick="showAssignShelter()"><i class="fa fa-building"></i> Assign to Shelter</button>
+  </div>
+
+  <div class="crud-section" id="crudSection">
+    <h3 id="crudTitle">Form</h3>
+    <div class="crud-form" id="crudForm"></div>
+  </div>
+
+  <div class="card" id="searchBox" style="margin-bottom:15px;">
+    <h3>Search Refugees</h3>
+    <div class="toolbar">
+      <input id="searchInput" placeholder="Search by ID or Name...">
+      <button class="btn btn-primary" onclick="handleSearch()">Search</button>
+      <button class="btn btn-soft" onclick="loadRefugees()">Clear</button>
+    </div>
+  </div>
+
+  <div style="color:#64748b;font-size:0.8rem;margin-bottom:0.5rem;">Records: <span id="count">0</span></div>
+
+  <div class="table-wrap">
+    <table>
+      <thead><tr id="tableHead"></tr></thead>
+      <tbody id="tableBody"><tr><td class="empty-row">Loading...</td></tr></tbody>
+    </table>
+  </div>
+</main>
+</div>
+
+<script>
+const API = "http://localhost:3000";
+const token = localStorage.getItem("token");
+if (!token || localStorage.getItem("role") !== "admin") { alert("Access denied"); window.location.href = "login.html"; }
+document.getElementById("info").innerText = "Admin: " + (localStorage.getItem("username") || "");
+
+async function apiFetch(url, opt={}) {
+  const r = await fetch(url, {...opt, headers:{"Content-Type":"application/json","Authorization":"Bearer "+token,...(opt.headers||{})}});
+  return await r.json();
+}
+
+function showCrud(title, html) {
+  document.getElementById("crudTitle").innerText = title;
+  document.getElementById("crudForm").innerHTML = html;
+  const s = document.getElementById("crudSection"); s.classList.add("show"); s.scrollIntoView({behavior:"smooth"});
+}
+function hideCrud() { document.getElementById("crudSection").classList.remove("show"); }
+function setCount(n) { document.getElementById("count").innerText = n; }
+
+// ── DOB Helpers ────────────────────────────────────────────
+function getTodayStr() {
+  return new Date().toISOString().split('T')[0]; // YYYY-MM-DD
+}
+
+function calcAge(dobStr) {
+  if (!dobStr) return null;
+  const dob = new Date(dobStr);
+  const today = new Date();
+  let age = today.getFullYear() - dob.getFullYear();
+  const m = today.getMonth() - dob.getMonth();
+  if (m < 0 || (m === 0 && today.getDate() < dob.getDate())) age--;
+  return age;
+}
+
+function validateDOB(dobStr, errorElId, ageElId) {
+  const errorEl = document.getElementById(errorElId);
+  const ageEl   = document.getElementById(ageElId);
+  const dobEl   = document.getElementById(errorElId.replace('_err',''));
+
+  if (!dobStr) {
+    errorEl.style.display = 'block';
+    errorEl.textContent = 'Date of birth is required';
+    dobEl.classList.add('input-invalid');
+    ageEl.textContent = '';
+    return false;
+  }
+
+  const dob   = new Date(dobStr);
+  const today = new Date();
+  today.setHours(0,0,0,0);
+
+  if (dob >= today) {
+    errorEl.style.display = 'block';
+    errorEl.textContent = 'Date of birth cannot be today or a future date';
+    dobEl.classList.add('input-invalid');
+    ageEl.textContent = '';
+    return false;
+  }
+
+  const age = calcAge(dobStr);
+
+  if (age < 0) {
+    errorEl.style.display = 'block';
+    errorEl.textContent = 'Invalid date — age cannot be negative';
+    dobEl.classList.add('input-invalid');
+    ageEl.textContent = '';
+    return false;
+  }
+
+  if (age > 120) {
+    errorEl.style.display = 'block';
+    errorEl.textContent = 'Age cannot exceed 120 years';
+    dobEl.classList.add('input-invalid');
+    ageEl.textContent = '';
+    return false;
+  }
+
+  // Valid
+  errorEl.style.display = 'none';
+  dobEl.classList.remove('input-invalid');
+  ageEl.textContent = `Age: ${age} year${age !== 1 ? 's' : ''}`;
+  return true;
+}
+
+// ── Load Refugees ──────────────────────────────────────────
+async function loadRefugees() {
+  hideCrud();
+  const data = await apiFetch(`${API}/api/refugees`);
+  document.getElementById("tableHead").innerHTML = `
+    <th>ID</th><th>Name</th><th>DOB</th><th>Age</th><th>Gender</th><th>Nationality</th>
+    <th>Status</th><th>Vulnerability</th><th>Family</th><th>Camp</th><th>Shelter</th><th>Actions</th>
+  `;
+  const body = document.getElementById("tableBody");
+  setCount(Array.isArray(data) ? data.length : 0);
+  if (!Array.isArray(data) || !data.length) { body.innerHTML = `<tr><td colspan="12" class="empty-row">No refugees</td></tr>`; return; }
+  body.innerHTML = data.map(r => {
+    const age = r.DOB ? calcAge(new Date(r.DOB).toISOString().split('T')[0]) : '-';
+    return `<tr>
+      <td>${r.REFUGEE_ID}</td><td>${r.NAME??'-'}</td>
+      <td>${r.DOB ? new Date(r.DOB).toLocaleDateString() : '-'}</td>
+      <td>${age !== null ? age : '-'}</td>
+      <td>${r.GENDER==='M'?'Male':r.GENDER==='F'?'Female':r.GENDER??'-'}</td>
+      <td>${r.NATIONALITY??'-'}</td>
+      <td><span class="status ok">${r.STATUS??'ACTIVE'}</span></td>
+      <td>${r.VULNERABILITY??'None'}</td>
+      <td>${r.HAS_FAMILY==='Y'?'Yes':'No'}</td>
+      <td>${r.CAMP_NAME??'Unassigned'}</td>
+      <td>${r.SHELTER_ID??'-'}</td>
+      <td>
+        <button class="btn btn-primary" onclick="showEditRefugee(${r.REFUGEE_ID})">Edit</button>
+        <button class="btn btn-danger" onclick="deleteRefugee(${r.REFUGEE_ID})">Delete</button>
+      </td>
+    </tr>`;
+  }).join('');
+}
+
+// ── Add Refugee ────────────────────────────────────────────
+function showAddRefugee() {
+  const today = getTodayStr();
+
+  showCrud("Add Refugee", `
+    <div>
+      <input id="cr_name" placeholder="Full Name *" required>
+    </div>
+
+    <div>
+      <input 
+        id="cr_dob" 
+        type="date" 
+        max="${today}" 
+        placeholder="Date of Birth *"
+        onchange="validateDOB(this.value,'cr_dob_err','cr_age')"
+      >
+      <div class="age-display" id="cr_age"></div>
+      <div class="field-error" id="cr_dob_err"></div>
+      <div class="field-hint">DOB :Cannot be today or a future date</div>
+    </div>
+
+    <div>
+      <select id="cr_gender">
+        <option value="">Select Gender *</option>
+        <option value="M">Male</option>
+        <option value="F">Female</option>
+      </select>
+    </div>
+
+    <div>
+      <input id="cr_nat" placeholder="Nationality *">
+    </div>
+
+    <div>
+      <input id="cr_vuln" placeholder="Vulnerability (optional)">
+    </div>
+
+    <div>
+      <select id="cr_fam">
+        <option value="N">No Family</option>
+        <option value="Y">Has Family</option>
+      </select>
+    </div>
+
+    <div>
+      <input id="cr_shelter" placeholder="Shelter ID *" type="number" min="1">
+    </div>
+
+    <div style="grid-column:1/-1;display:flex;gap:0.5rem;margin-top:0.4rem;">
+      <button class="btn btn-primary" onclick="submitAddRefugee()">Save Refugee</button>
+      <button class="btn btn-soft" onclick="hideCrud()">Cancel</button>
+    </div>
+  `);
+}
+
+function submitAddRefugee() {
+  const name    = document.getElementById("cr_name").value.trim();
+  const dob     = document.getElementById("cr_dob").value;
+  const gender  = document.getElementById("cr_gender").value;
+  const nat     = document.getElementById("cr_nat").value.trim();
+  const sid     = document.getElementById("cr_shelter").value;
+  const vuln    = document.getElementById("cr_vuln").value.trim();
+  const fam     = document.getElementById("cr_fam").value;
+
+  // ── QA Checks ──
+  const errors = [];
+
+  if (!name || name.length < 2) {
+    errors.push("Full name is required (min 2 characters)");
+  }
+
+  // DOB validation
+  const dobValid = validateDOB(dob, 'cr_dob_err', 'cr_age');
+  if (!dobValid) {
+    errors.push("Please fix the date of birth");
+  }
+
+  if (!gender) {
+    errors.push("Please select a gender");
+  }
+
+  if (!nat || nat.length < 2) {
+    errors.push("Nationality is required");
+  }
+
+  if (!sid || Number(sid) < 1) {
+    errors.push("A valid Shelter ID is required");
+  }
+
+  if (errors.length > 0) {
+    alert("Please fix the following:\n\n• " + errors.join("\n• "));
+    return;
+  }
+
+  apiFetch(`${API}/api/refugees`, {
+    method: "POST",
+    body: JSON.stringify({
+      name,
+      dob,
+      gender,
+      nationality: nat,
+      vulnerability: vuln || null,
+      has_family: fam,
+      shelter_id: sid
+    })
+  }).then(d => {
+    alert(d.message || d.error);
+    hideCrud();
+    loadRefugees();
+  });
+}
+
+// ── Edit Refugee ───────────────────────────────────────────
+function showEditRefugee(id) {
+  const today = getTodayStr();
+  showCrud("Edit Refugee #" + id, `
+    <div>
+      <input id="er_name" placeholder="Name (leave blank to skip)">
+    </div>
+
+    <div>
+      <label style="font-size:0.8rem;color:#475569;">Date of Birth (leave blank to skip)</label>
+      <input id="er_dob" type="date" max="${today}" onchange="validateDOB(this.value,'er_dob_err','er_age')">
+      <div class="age-display" id="er_age"></div>
+      <div class="field-error" id="er_dob_err"></div>
+      <div class="field-hint">Cannot be today or a future date</div>
+    </div>
+
+    <div>
+      <select id="er_gender">
+        <option value="">Gender (skip)</option>
+        <option value="M">Male</option>
+        <option value="F">Female</option>
+      </select>
+    </div>
+
+    <div>
+      <input id="er_nationality" placeholder="Nationality (leave blank to skip)">
+    </div>
+
+    <div>
+      <input id="er_shelter" placeholder="Shelter ID (optional)" type="number" min="1">
+    </div>
+
+    <div>
+      <input id="er_vuln" placeholder="Vulnerability (leave blank to skip)">
+    </div>
+
+    <div>
+      <select id="er_hasFamily">
+        <option value="">Has Family? (skip)</option>
+        <option value="Y">YES</option>
+        <option value="N">NO</option>
+      </select>
+    </div>
+
+    <div>
+      <select id="er_status">
+        <option value="">Status (skip)</option>
+        <option value="ACTIVE">ACTIVE</option>
+        <option value="DEPARTED">DEPARTED</option>
+      </select>
+    </div>
+
+    <div style="grid-column:1/-1;display:flex;gap:0.5rem;margin-top:0.4rem;">
+      <button class="btn btn-primary" onclick="submitEditRefugee(${id})">Update</button>
+      <button class="btn btn-soft" onclick="hideCrud()">Cancel</button>
+    </div>
+  `);
+}
+
+function submitEditRefugee(id) {
+  const b = {};
+
+  const name        = document.getElementById("er_name").value.trim();
+  const dob         = document.getElementById("er_dob").value;
+  const gender      = document.getElementById("er_gender").value;
+  const nationality = document.getElementById("er_nationality").value.trim();
+  const shelter     = document.getElementById("er_shelter").value;
+  const vulnerability = document.getElementById("er_vuln").value.trim();
+  const hasFamily   = document.getElementById("er_hasFamily").value;
+  const status      = document.getElementById("er_status").value;
+
+  // If DOB was entered, validate it
+  if (dob) {
+    const dobValid = validateDOB(dob, 'er_dob_err', 'er_age');
+    if (!dobValid) {
+      alert("Please fix the date of birth before updating");
+      return;
+    }
+    b.dob = dob;
+  }
+
+  if (name)          b.name           = name;
+  if (gender)        b.gender         = gender;
+  if (nationality)   b.nationality    = nationality;
+  if (shelter)       b.shelter_id     = shelter;
+  if (vulnerability) b.vulnerability  = vulnerability;
+  if (hasFamily)     b.has_family     = hasFamily;
+  if (status)        b.status         = status;
+
+  if (Object.keys(b).length === 0) {
+    alert("No fields to update — please fill in at least one field");
+    return;
+  }
+
+  apiFetch(`${API}/api/refugees/${id}`, {
+    method: "PUT",
+    body: JSON.stringify(b)
+  }).then(d => {
+    alert(d.message || d.error);
+    hideCrud();
+    loadRefugees();
+  });
+}
+
+// ── Delete Refugee ─────────────────────────────────────────
+function deleteRefugee(id) {
+  if (!confirm(`Are you sure you want to delete refugee ${id}?\nThis action cannot be undone.`)) return;
+  apiFetch(`${API}/api/refugees/${id}`, {method:"DELETE"}).then(d => {
+    alert(d.message || d.error);
+    loadRefugees();
+  });
+}
+
+// ── Assign Shelter ─────────────────────────────────────────
+function showAssignShelter() {
+  showCrud("Assign Refugee to Shelter", `
+    <input id="as_ref" placeholder="Refugee ID *" type="number" min="1">
+    <input id="as_shelter" placeholder="Shelter ID *" type="number" min="1">
+    <div style="grid-column:1/-1;display:flex;gap:0.5rem;">
+      <button class="btn btn-primary" onclick="submitAssignShelter()">Assign</button>
+      <button class="btn btn-soft" onclick="hideCrud()">Cancel</button>
+    </div>
+  `);
+}
+
+function submitAssignShelter() {
+  const rid = document.getElementById("as_ref").value;
+  const sid = document.getElementById("as_shelter").value;
+  if (!rid || !sid) return alert("Both Refugee ID and Shelter ID are required");
+  apiFetch(`${API}/api/refugees/${rid}/assign-shelter`, {
+    method:"PUT", body:JSON.stringify({shelter_id:Number(sid)})
+  }).then(d => { alert(d.message || d.error); hideCrud(); loadRefugees(); });
+}
+
+// ── Search ─────────────────────────────────────────────────
+function handleSearch() {
+  const term = document.getElementById("searchInput").value.trim();
+  if (!term) return alert("Please enter a search term");
+  if (/^\d+$/.test(term)) {
+    apiFetch(`${API}/api/refugees/${term}`).then(d => {
+      if (d.error) return alert(d.error);
+      const age = d.DOB ? calcAge(new Date(d.DOB).toISOString().split('T')[0]) : '-';
+      document.getElementById("tableBody").innerHTML = `<tr>
+        <td>${d.REFUGEE_ID}</td><td>${d.NAME??'-'}</td>
+        <td>${d.DOB ? new Date(d.DOB).toLocaleDateString() : '-'}</td>
+        <td>${age}</td>
+        <td>${d.GENDER??'-'}</td><td>${d.NATIONALITY??'-'}</td><td>${d.STATUS??'-'}</td>
+        <td>${d.VULNERABILITY??'-'}</td><td>${d.HAS_FAMILY??'-'}</td>
+        <td>${d.CAMP_NAME??'-'}</td><td>${d.SHELTER_ID??'-'}</td><td>-</td>
+      </tr>`;
+      setCount(1);
+    });
+  } else {
+    apiFetch(`${API}/api/refugees`).then(data => {
+      const f = Array.isArray(data) ? data.filter(r => r.NAME?.toLowerCase().includes(term.toLowerCase())) : [];
+      const age = r => r.DOB ? calcAge(new Date(r.DOB).toISOString().split('T')[0]) : '-';
+      document.getElementById("tableBody").innerHTML = f.length
+        ? f.map(r => `<tr>
+            <td>${r.REFUGEE_ID}</td><td>${r.NAME}</td>
+            <td>${r.DOB ? new Date(r.DOB).toLocaleDateString() : '-'}</td>
+            <td>${age(r)}</td>
+            <td>${r.GENDER==='M'?'Male':r.GENDER==='F'?'Female':r.GENDER??'-'}</td>
+            <td>${r.NATIONALITY??'-'}</td>
+            <td><span class="status ok">${r.STATUS??'ACTIVE'}</span></td>
+            <td>${r.VULNERABILITY??'None'}</td>
+            <td>${r.HAS_FAMILY==='Y'?'Yes':'No'}</td>
+            <td>${r.CAMP_NAME??'Unassigned'}</td>
+            <td>${r.SHELTER_ID??'-'}</td>
+            <td>
+              <button class="btn btn-primary" onclick="showEditRefugee(${r.REFUGEE_ID})">Edit</button>
+              <button class="btn btn-danger" onclick="deleteRefugee(${r.REFUGEE_ID})">Delete</button>
+            </td>
+          </tr>`).join('')
+        : `<tr><td colspan="12" class="empty-row">No results found</td></tr>`;
+      setCount(f.length);
+    });
+  }
+}
+
+function logout() { localStorage.clear(); window.location.href = "login.html"; }
+loadRefugees();
+</script>
+</body>
+</html>

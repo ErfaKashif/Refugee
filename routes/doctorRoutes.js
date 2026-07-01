@@ -1,0 +1,12 @@
+const oracledb = require('oracledb');
+const express = require('express');
+const router = express.Router();
+const controller = require('../controllers/doctorController');
+const verifyToken = require('../middleware/authMiddleware.js');
+console.log('Doctor router loaded');
+router.get('/', verifyToken, controller.getAllDoctors);
+router.get('/:id', verifyToken, controller.getDoctorById);
+router.post('/', verifyToken, controller.createDoctor);
+router.put('/:id', verifyToken, controller.updateDoctor);
+router.delete('/:id', verifyToken, controller.deleteDoctor);
+module.exports = router;

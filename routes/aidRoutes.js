@@ -1,0 +1,13 @@
+const express = require('express');
+const router = express.Router();
+const controller = require('../controllers/aidController');
+const verifyToken = require('../middleware/authMiddleware.js');
+console.log('aid router loaded');
+module.exports = router;
+router.get('/', verifyToken, controller.getAllAidDistributions);
+router.post('/', verifyToken, controller.addAidDistribution);
+router.get('/:id', verifyToken, controller.getAidDistributionById);
+router.put('/:id', verifyToken, controller.editAidDistribution);
+router.delete('/:id', verifyToken, controller.deleteAidDistribution);
+router.get('/refugee/:id', verifyToken, controller.getAllAidByRefugeeId);
+router.get('/shelter/:id', verifyToken, controller.getAllAidByShelterId);

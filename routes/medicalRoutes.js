@@ -1,0 +1,12 @@
+const express = require('express');
+const router = express.Router();
+const controller = require('../controllers/medicalController');
+const verifyToken = require('../middleware/authMiddleware.js');
+console.log('Medical router loaded');
+router.get('/', verifyToken, controller.getAllMedicalRecords);
+router.get('/:id', verifyToken, controller.getMedicalRecordById);
+router.post('/', verifyToken, controller.addMedicalRecord);
+router.put('/:id', verifyToken, controller.editMedicalRecord);
+router.delete('/:id', verifyToken, controller.deleteMedicalRecord);
+router.get('/refugee/:refugeeId', verifyToken, controller.getMedicalRecordsByRefugeeId);
+module.exports = router;

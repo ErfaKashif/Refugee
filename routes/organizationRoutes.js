@@ -1,0 +1,13 @@
+const oracledb = require('oracledb');
+const express   = require('express');         
+const router    = express.Router();
+const verifyToken = require('../middleware/authMiddleware.js');
+const controller = require('../controllers/organizationController');
+console.log('Organization router loaded');
+router.get('/search', verifyToken, controller.searchOrganizations);
+router.get('/', verifyToken, controller.getAllOrganizations);
+router.get('/:id', verifyToken, controller.getOrganizationById);
+router.post('/', verifyToken, controller.addOrganization);
+router.put('/:id', verifyToken, controller.updateOrganization);
+router.delete('/:id', verifyToken, controller.deleteOrganization);
+module.exports = router;
